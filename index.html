@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Energia Dashboard v4.1</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #e8e8ea; 
+            color: #333;
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 30px 20px;
+        }
+        h1 { text-align: center; color: #2c3e50; margin-bottom: 30px; }
+        
+        .szekcio-kartya {
+            background-color: white; 
+            padding: 25px; 
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05); 
+            margin-bottom: 40px; 
+        }
+        .szekcio-cim {
+            border-bottom: 2px solid #eee;
+            padding-bottom: 10px;
+            margin-top: 0;
+            color: #2c3e50;
+        }
+
+        .vezerlo-panel {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            flex-wrap: wrap; /* Hogy kiférjenek a gombok kisebb képernyőn is */
+            margin-bottom: 20px;
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+        }
+        
+        .csoport {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        select {
+            padding: 10px 15px;
+            font-size: 15px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button.letoltes-gomb {
+            background-color: #2c3e50;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            font-size: 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.3s;
+            margin-left: auto; /* Jobbra tolja a gombot a panelen belül */
+        }
+
+        button.letoltes-gomb:hover {
+            background-color: #34495e;
+        }
+
+        .magyarazat-szoveg {
+            background-color: #fdfdfd;
+            border-left: 5px solid #3498db;
+            padding: 15px;
+            margin-bottom: 20px;
+            font-size: 15px;
+            line-height: 1.6;
+            color: #444;
+            transition: all 0.3s ease;
+        }
+
+        .diagram-tarolo {
+            position: relative;
+            height: 400px; 
+        }
+    </style>
+</head>
+<body>
+
+    <h1>⚡ Európai Energia Dashboard (2015-2025)</h1>
+
+    <div class="szekcio-kartya">
+        <h2 class="szekcio-cim">1. Országok összehasonlítása</h2>
+        
+        <div class="vezerlo-panel">
+            <div class="csoport">
+                <label><b>Vizsgált energiaforrás:</b></label>
+                <select id="energiaTipus">
+                    <option value="4">Napenergia (Solar)</option>
+                    <option value="5">Szélenergia (Wind)</option>
+                    <option value="7">Atomenergia (Nuclear)</option>
+                </select>
+            </div>
+            <button id="btnLetoltes1" class="letoltes-gomb">📊 Diagram mentése</button>
+        </div>
+
+        <div id="magyarazat1" class="magyarazat-szoveg"></div>
+
+        <div class="diagram-tarolo">
+            <canvas id="diagramOsszehasonlitas"></canvas>
+        </div>
+    </div>
+
+    <div class="szekcio-kartya">
+        <h2 class="szekcio-cim">2. Országos Energiamix</h2>
+        
+        <div class="vezerlo-panel">
+            <div class="csoport">
+                <label><b>Kiválasztott ország:</b></label>
+                <select id="orszagValaszto">
+                    <option value="Belgium">Belgium</option>
+                    <option value="France">Franciaország</option>
+                    <option value="Germany">Németország</option>
+                    <option value="Hungary">Magyarország</option>
+                    <option value="Romania">Románia</option>
+                </select>
+            </div>
+            <button id="btnLetoltes2" class="letoltes-gomb">📊 Diagram mentése</button>
+        </div>
+
+        <div id="magyarazat2" class="magyarazat-szoveg" style="border-left-color: #2ecc71;">
+            Ez a kimutatás azt szemlélteti, hogy a kiválasztott országban évről évre hogyan oszlott meg a megtermelt energia a három fő tiszta forrás (Nap, Szél, Atom) között. Az oszlopok egymásra épülnek (stacked), így a teljes magasság az adott év összesített termelését mutatja.
+        </div>
+
+        <div class="diagram-tarolo">
+            <canvas id="diagramMix"></canvas>
+        </div>
+    </div>
+
+    <script>
+        let chart1 = null;
+        let chart2 = null;
+        let nyersAdatok = [];
+
+        async function init() {
+            const valasz = await fetch('tiszta_adatok.csv'); 
+            const adatSzoveg = await valasz.text();
+            nyersAdatok = adatSzoveg.trim().split('\n');
+
+            const energiaTipus = document.getElementById('energiaTipus');
+            const orszagValaszto = document.getElementById('orszagValaszto');
+
+            function rajzolOsszehasonlitas() {
+                const oszlopIndex = parseInt(energiaTipus.value);
+                const magyBox = document.getElementById('magyarazat1');
+
+                if (oszlopIndex === 4) {
+                    magyBox.innerHTML = "<b>💡 Napenergia (Solar):</b> Az elmúlt évtizedben Európa-szerte drasztikus növekedés látható a napenergia-termelésben. Bár Németország vezet a mennyiségben, az adatokból jól látszik Magyarország folyamatos felzárkózása is.";
+                    magyBox.style.borderLeftColor = "#f1c40f";
+                } else if (oszlopIndex === 5) {
+                    magyBox.innerHTML = "<b>💨 Szélenergia (Wind):</b> Németország és Franciaország a vezető szélenergia-termelők. A vonalokon megfigyelhető, hogy a szélenergia termelése évről évre ingadozóbb lehet az időjárási viszonyok miatt.";
+                    magyBox.style.borderLeftColor = "#3498db";
+                } else if (oszlopIndex === 7) {
+                    magyBox.innerHTML = "<b>⚛️ Atomenergia (Nuclear):</b> Franciaország kiemelkedően magas atomenergia-termeléssel rendelkezik. Ezzel szemben Németország görbéjén jól látható a nukleáris energia tudatos kivezetése (phase-out).";
+                    magyBox.style.borderLeftColor = "#e74c3c";
+                }
+
+                const evek = new Set();
+                const datasetek = { 'Belgium': [], 'France': [], 'Germany': [], 'Hungary': [], 'Romania': [] };
+
+                for (let i = 1; i < nyersAdatok.length; i++) {
+                    const oszlopok = nyersAdatok[i].split(',');
+                    const orszag = oszlopok[0];
+                    if (datasetek[orszag]) {
+                        evek.add(oszlopok[1]);
+                        datasetek[orszag].push(parseFloat(oszlopok[oszlopIndex]) || 0);
+                    }
+                }
+
+                if (chart1) chart1.destroy();
+                chart1 = new Chart(document.getElementById('diagramOsszehasonlitas'), {
+                    type: 'line',
+                    data: {
+                        labels: Array.from(evek),
+                        datasets: [
+                            { label: 'Belgium', data: datasetek['Belgium'], borderColor: '#e74c3c', tension: 0.3 },
+                            { label: 'Franciaország', data: datasetek['France'], borderColor: '#3498db', tension: 0.3 },
+                            { label: 'Németország', data: datasetek['Germany'], borderColor: '#2c3e50', tension: 0.3 },
+                            { label: 'Magyarország', data: datasetek['Hungary'], borderColor: '#2ecc71', tension: 0.3 },
+                            { label: 'Románia', data: datasetek['Romania'], borderColor: '#8e44ad', tension: 0.3 }
+                        ]
+                    },
+                    options: { 
+                        responsive: true, 
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: {
+                                title: {
+                                    display: true,
+                                    text: 'Megtermelt energia (TWh)'
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            function rajzolMix() {
+                const valasztottOrszag = orszagValaszto.value;
+                const evek = [];
+                const solar = [], wind = [], nuclear = [];
+
+                for (let i = 1; i < nyersAdatok.length; i++) {
+                    const oszlopok = nyersAdatok[i].split(',');
+                    if (oszlopok[0] === valasztottOrszag) {
+                        evek.push(oszlopok[1]);
+                        solar.push(parseFloat(oszlopok[4]) || 0);
+                        wind.push(parseFloat(oszlopok[5]) || 0);
+                        nuclear.push(parseFloat(oszlopok[7]) || 0);
+                    }
+                }
+
+                if (chart2) chart2.destroy();
+                chart2 = new Chart(document.getElementById('diagramMix'), {
+                    type: 'bar',
+                    data: {
+                        labels: evek,
+                        datasets: [
+                            { label: 'Nap (Solar)', data: solar, backgroundColor: '#f1c40f' },
+                            { label: 'Szél (Wind)', data: wind, backgroundColor: '#3498db' },
+                            { label: 'Atom (Nuclear)', data: nuclear, backgroundColor: '#e74c3c' }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: { 
+                            x: { stacked: true }, 
+                            y: { 
+                                stacked: true,
+                                title: {
+                                    display: true,
+                                    text: 'Megtermelt energia (TWh)'
+                                }
+                            } 
+                        }
+                    }
+                });
+            }
+
+            // Gombok eseménykezelői
+            document.getElementById('btnLetoltes1').addEventListener('click', () => {
+                const link = document.createElement('a');
+                link.download = 'energia-osszehasonlitas.png';
+                link.href = document.getElementById('diagramOsszehasonlitas').toDataURL('image/png');
+                link.click();
+            });
+
+            document.getElementById('btnLetoltes2').addEventListener('click', () => {
+                const link = document.createElement('a');
+                link.download = 'orszagos-energiamix.png';
+                link.href = document.getElementById('diagramMix').toDataURL('image/png');
+                link.click();
+            });
+
+            energiaTipus.addEventListener('change', rajzolOsszehasonlitas);
+            orszagValaszto.addEventListener('change', rajzolMix);
+
+            rajzolOsszehasonlitas();
+            rajzolMix();
+        }
+
+        init();
+    </script>
+</body>
+</html>
